@@ -19,17 +19,19 @@ The initial scan found a missing Docker HEALTHCHECK and missing explicit workflo
 
 ## Built backend container vulnerability scan
 
-The existing `Backend Docker Build` workflow now builds the Linux AMD64 image from `paranoia-backend/Dockerfile` with `--pull`, then scans that local image with the free, open-source Grype scanner through a commit-pinned Anchore action. This inspects the packaged Debian OS and installed Python dependencies for known vulnerabilities, rather than just inspecting Dockerfile instructions. No Anchore account, Prisma subscription, registry upload, or third-party API secret is required.
+The existing `Backend Docker Build` workflow builds the Linux AMD64 image from `paranoia-backend/Dockerfile` with `--pull`, then scans that local image with the free, open-source Grype scanner through a commit-pinned Anchore action. This inspects the packaged Wolfi OS and installed Python dependencies for known vulnerabilities, rather than just inspecting Dockerfile instructions. No Anchore account, Prisma subscription, registry upload, or third-party API secret is required.
 
 - Runs on backend/workflow changes in PRs targeting `main` and pushes to `main`, plus every Monday at 06:43 UTC and manually once the workflow is on the default branch.
 - Fails the existing `build-and-smoke-test` check for **high or critical** findings, including unfixed findings. Other severities remain visible in the report. Scanner errors also fail the job. No ignore list, baseline, VEX exception, or `only-fixed` filter has been added.
 - Uploads the SARIF findings to **GitHub → Security and quality → Code scanning**, under the `backend-container` category. The upload runs even when vulnerabilities fail the scan. The upload action uses the built-in `GITHUB_TOKEN`; only this job receives `security-events: write`. PR-triggered code-scanning uploads are supported even when the workflow token is otherwise read-only, as on fork/Dependabot PRs. `pull_request_target` is not used.
 - Retains the SARIF report and image inspection metadata in the Actions artifact `backend-container-scan` for seven days, including on a failed scan. A scanner failure before producing a report remains a failure and may leave only image metadata.
-- Runs the health smoke test only after the vulnerability scan and report steps succeed. Require `build-and-smoke-test` in branch protection to prevent merging a failing image.
+- Runs the packaged application's PostgreSQL tests and health smoke test only after the vulnerability scan and report steps succeed. The smoke test exercises the default shell-free command with a nondefault Railway-style `PORT`. Require `build-and-smoke-test` in branch protection to prevent merging a failing image.
 
 If SARIF upload is rejected because code scanning is disabled, enable the public repository's code scanning/security analysis settings and rerun the job. Reports in Actions are still useful, but a failed upload is not silently ignored. Lower-severity findings can be triaged from the report without changing the high/critical failure threshold.
 
-The scheduled job rebuilds the current base-image tag and checks current advisories. It does **not** monitor or update an already-running Railway deployment. CI scans the image it builds from the repository; Railway can rebuild a different image from the same Dockerfile, particularly when a mutable base-image tag has changed. Guaranteeing that Railway runs the exact scanned artifact would require publishing and deploying that image by digest, which is not configured here. This scan also does not cover the frontend's npm dependencies, active API attacks, or cloud/runtime posture.
+The scheduled job rebuilds the pinned base-image digests and checks current advisories. Weekly Docker Dependabot PRs propose new digests; the scan itself does not change pins. Review both build/runtime Python versions together, particularly because the free Chainguard `latest` tags can advance Python versions. The free images pull anonymously; no registry login was needed for local builds.
+
+This job does **not** monitor or update an already-running Railway deployment. CI scans the image it builds from the repository; digest-pinned bases and hash-verified dependencies reduce drift, but Railway still builds its own artifact. Guaranteeing that Railway runs the exact scanned artifact would require publishing and deploying that final image by digest, which is not configured here. This scan also does not cover the frontend's npm dependencies, active API attacks, or cloud/runtime posture.
 
 To reproduce locally after starting Docker/Colima and installing [Grype](https://oss.anchore.com/docs/installation/):
 
@@ -38,7 +40,7 @@ docker build --platform linux/amd64 --pull -t paranoia-backend ./paranoia-backen
 grype docker:paranoia-backend --fail-on high
 ```
 
-The [initial local scan and its unresolved findings](CONTAINER_FINDINGS.md) are recorded separately. A red vulnerability gate on this image is an expected security result, not a scanner installation failure.
+The [initial scan, remediation, and remaining lower-severity findings](CONTAINER_FINDINGS.md) are recorded separately. The remediated local image has no high/critical matches; a future red vulnerability gate requires reviewing new findings rather than disabling the check.
 
 The pinned scan action currently bundles Grype v0.122.1. Its binary version stays pinned with the action while vulnerability advisories are updated by Grype. Review scanner updates regularly.
 
@@ -81,7 +83,7 @@ The workflow uses `pull_request`, never `pull_request_target`, to avoid granting
 
 ## Dependency installation and coverage maintenance
 
-CI installs Python distributions with `--only-binary :all:` and `--require-hashes` to reject source-build scripts and unverified distributions. Application versions are maintained in `paranoia-backend/requirements.in`; scanner and coverage inputs live in `.github/requirements/*.in`. Their generated `.txt` locks contain resolved versions and distribution hashes. Regenerate with `uv pip compile --generate-hashes --only-binary :all: --python-version 3.12 --python-platform x86_64-unknown-linux-gnu INPUT.in -o OUTPUT.txt` and review dependency changes. The Docker image consumes the same hashed application lock. npm uses `npm ci --ignore-scripts` and the committed lockfile, so package lifecycle hooks are not run during installation.
+CI installs Python distributions with `--only-binary :all:` and `--require-hashes` to reject source-build scripts and unverified distributions. Application versions are maintained in `paranoia-backend/requirements.in`; scanner and coverage inputs live in `.github/requirements/*.in`. Their generated `.txt` locks contain resolved versions and distribution hashes. Regenerate application/coverage locks with `uv pip compile --generate-hashes --only-binary :all: --python-version 3.15 --python-platform x86_64-unknown-linux-gnu INPUT.in -o OUTPUT.txt` and review dependency changes. Checkov remains isolated on Python 3.12, so use that version for its lock. The existing application lock's versions and hashes also validate the Python 3.15 wheels, as verified by both the container build and CI; its header records the original generation command. The Docker image consumes the same hashed application lock. npm uses `npm ci --ignore-scripts` and the committed lockfile, so package lifecycle hooks are not run during installation.
 
 To reproduce coverage from the repository root after installing the application dependencies and `.github/requirements/coverage.txt` in a virtual environment:
 

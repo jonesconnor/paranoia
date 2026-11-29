@@ -23,6 +23,18 @@ jobs:
   build-and-smoke-test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: paranoia
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: paranoia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paranoia -d paranoia_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     permissions:
       contents: read
       security-events: write
@@ -84,10 +96,18 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: Test packaged backend against PostgreSQL
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL=postgresql+psycopg://paranoia:test-only@localhost:5432/paranoia_test \
+            -e TEST_DATABASE_URL=postgresql+psycopg://paranoia:test-only@localhost:5432/paranoia_test \
+            -v "$GITHUB_WORKSPACE/paranoia-backend/tests:/app/tests:ro" \
+            paranoia-backend -m pytest -q -p no:cacheprovider
+
       - name: Run smoke test
         run: |
           set -euo pipefail
-          container_id=$(docker run -d -e DATABASE_URL=sqlite:///./test.db -p 8000:8000 paranoia-backend)
+          container_id=$(docker run -d -e DATABASE_URL=sqlite:////tmp/test.db -e PORT=9123 -p 8000:9123 paranoia-backend)
           cleanup() {
             docker logs "$container_id" || true
             docker stop "$container_id" || true
