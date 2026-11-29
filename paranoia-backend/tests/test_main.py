@@ -1,67 +1,160 @@
-"""
-Test cases for the ParaNoia application backend.
+"""Security properties of the v2 handoff protocol, including racing consumers."""
+import base64
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from threading import Barrier
 
-This module contains test cases for various endpoints of the ParaNoia application backend.
-It includes tests for creating secrets, retrieving secrets, and handling multiple accesses.
-The tests use helper functions for setting up and interacting with the test database,
-making API calls, and asserting expected outcomes.
-"""
-from app.main import app
-from fastapi.testclient import TestClient
-from tests.utils import (
-    create_test_secret,
-    create_test_secret_with_multiple_accesses,
-    assert_secret_not_found,
-    assert_valid_secret_response,
-    make_api_call,
-    assert_valid_create_response,
-    generate_uuid_payload
-)
+import pytest
+from sqlalchemy import select
+from app.models import PasswordShare
 
-client = TestClient(app)
 
-def test_read_hello_world():
-    """
-    Tests the root endpoint and ensure 200 status code.
-    """
-    response = client.get("/")
+def payload(**overrides):
+    return {"version": 2, "iv": base64.b64encode(bytes(12)).decode(),
+            "ciphertext": base64.b64encode(bytes(48)).decode(), "expires_in": 3600, **overrides}
+
+
+def create(client, **overrides):
+    response = client.post("/v2/shares", json=payload(**overrides))
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def test_roundtrip_and_replay(client, session_factory):
+    token = create(client)
+    assert len(token) == 43
+    with session_factory() as db:
+        row = db.scalar(select(PasswordShare))
+        assert row.token_hash == hashlib.sha256(token.encode()).hexdigest()
+        assert row.token_hash != token
+    response = client.post(f"/v2/shares/{token}/consume")
     assert response.status_code == 200
-    assert response.json() == {"message": "Hello World"}
+    assert response.json() == {k: v for k, v in payload().items() if k != "expires_in"}
+    assert client.post(f"/v2/shares/{token}/consume").status_code == 404
+    with session_factory() as db:
+        assert db.scalar(select(PasswordShare)) is None
 
-def test_get_secret_success(test_db):
-    """
-    Tests the get_secret endpoint to ensure it successfully retrieves a stored secret.
-    """
-    secret = create_test_secret(test_db)
-    response = make_api_call(client, f"/getsecret/{secret.uuid}")
-    assert_valid_secret_response(response, secret.secret)
 
-def test_multiple_secret_accesses(test_db):
-    """
-    Tests the get_secret endpoint to ensure it allows multiple accesses to a secret
-    and correctly handles the remaining accesses.
-    """
-    secret = create_test_secret_with_multiple_accesses(test_db, remaining_accesses=3)
-    for _ in range(3):
-        response = make_api_call(client, f"/getsecret/{secret.uuid}")
-        assert_valid_secret_response(response, secret.secret)
-    response = make_api_call(client, f"/getsecret/{secret.uuid}")
-    assert_secret_not_found(response)
+def test_get_and_head_do_not_consume(client):
+    token = create(client)
+    assert client.get(f"/v2/shares/{token}/consume").status_code == 405
+    assert client.head(f"/v2/shares/{token}/consume").status_code == 405
+    assert client.post(f"/v2/shares/{token}/consume").status_code == 200
 
-def test_create_secret_generates_valid_uuid():
-    """
-    Tests the generate_uuid endpoint to ensure it generates a valid UUID and stores the secret.
-    """
-    payload = generate_uuid_payload()
-    response = make_api_call(client, "/generateuuid", method="POST", **payload)
-    assert_valid_create_response(response)
 
-def test_create_secret_with_empty_secret():
-    """
-    Tests the generate_uuid endpoint to ensure it returns a 400 status code when 
-    an empty secret is provided.
-    """
-    payload = generate_uuid_payload(secret_text="")
-    response = make_api_call(client, "/generateuuid", method="POST", **payload)
-    assert response.status_code == 400
-    assert response.json() == {"message": "Secret cannot be empty"}
+def test_expiry_is_enforced_even_without_cleanup(client, session_factory):
+    token = create(client)
+    with session_factory() as db:
+        row = db.scalar(select(PasswordShare))
+        row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+    expired = client.post(f"/v2/shares/{token}/consume")
+    missing = client.post(f"/v2/shares/{'A' * 43}/consume")
+    assert expired.status_code == 404
+    assert expired.json() == missing.json()
+
+
+@pytest.mark.parametrize("expires_in", [900, 3600, 86400])
+def test_allowed_expiry(client, expires_in):
+    before = datetime.now(timezone.utc)
+    response = client.post("/v2/shares", json=payload(expires_in=expires_in))
+    assert response.status_code == 201
+    delta = datetime.fromisoformat(response.json()["expires_at"]) - before
+    assert expires_in <= delta.total_seconds() < expires_in + 5
+
+
+@pytest.mark.parametrize("invalid", [
+    {"version": 1}, {"version": "2"}, {"expires_in": True}, {"expires_in": 0},
+    {"expires_in": 999999}, {"expires_in": "3600"}, {"iv": "!" * 16},
+    {"ciphertext": ""}, {"ciphertext": base64.b64encode(bytes(4113)).decode()},
+    {"ciphertext": base64.b64encode(bytes(16)).decode()}, {"key": "never-send-this"},
+])
+def test_rejects_invalid_payload_without_echoing_input(client, invalid):
+    response = client.post("/v2/shares", json=payload(**invalid))
+    assert response.status_code == 422
+    assert response.json() == {"message": "Invalid encrypted password or expiry."}
+
+
+def test_malformed_json_does_not_echo_sensitive_input(client):
+    response = client.post("/v2/shares", content='{"plaintext-password":', headers={"Content-Type": "application/json"})
+    assert response.status_code == 422
+    assert "plaintext-password" not in response.text
+
+
+def test_body_limit_handles_streams(client):
+    def chunks():
+        yield b"x" * 5000
+        yield b"x" * 5000
+    assert client.post("/v2/shares", content=chunks()).status_code == 413
+
+
+def test_cross_origin_cannot_consume(client):
+    token = create(client)
+    response = client.post(f"/v2/shares/{token}/consume", headers={"Origin": "https://untrusted.example"})
+    assert response.status_code == 403
+    assert client.post(f"/v2/shares/{token}/consume").status_code == 200
+
+
+def test_private_headers_on_success_and_error(client):
+    for response in [client.post("/v2/shares", json=payload()), client.post("/v2/shares", json={}), client.get("/missing")]:
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_only_one_racing_consumer_wins(client):
+    token = create(client)
+    barrier = Barrier(8)
+    def consume(_):
+        barrier.wait()
+        return client.post(f"/v2/shares/{token}/consume").status_code
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        statuses = list(pool.map(consume, range(8)))
+    assert statuses.count(200) == 1
+    assert statuses.count(404) == 7
+
+
+def test_legacy_is_retired_without_consuming(client):
+    assert client.get("/getsecret/old-id").status_code == 410
+    assert client.post("/generateuuid", json={"secret": "old-format"}).status_code == 410
+
+
+def test_cleanup_removes_expired_and_retired_data_but_keeps_active(client, session_factory, monkeypatch, capsys):
+    from app import cleanup
+    from app.models import Secret
+    active = create(client)
+    expired = create(client)
+    with session_factory() as db:
+        row = db.get(PasswordShare, hashlib.sha256(expired.encode()).hexdigest())
+        row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.add(Secret(secret="retired-ciphertext", uuid="retired-link"))
+        db.commit()
+    monkeypatch.setattr(cleanup, "SESSION_LOCAL", session_factory)
+    cleanup.main()
+    with session_factory() as db:
+        assert db.get(PasswordShare, hashlib.sha256(expired.encode()).hexdigest()) is None
+        assert db.scalar(select(Secret)) is None
+    assert client.post(f"/v2/shares/{active}/consume").status_code == 200
+    output = capsys.readouterr().out
+    assert active not in output and expired not in output
+
+
+def test_health_endpoint_contract(client):
+    assert client.get("/").json() == {"status": "ok", "version": 2}
+
+
+def test_malformed_token_does_not_consume_an_active_handoff(client):
+    token = create(client)
+    assert client.post("/v2/shares/not-a-valid-token/consume").status_code == 404
+    assert client.post(f"/v2/shares/{token}/consume").status_code == 200
+
+
+def test_allowed_origin_receives_cors_headers_on_errors_and_preflight(client):
+    from app.config import FRONTEND_BASE_URL
+    response = client.post("/v2/shares", json={}, headers={"Origin": FRONTEND_BASE_URL})
+    assert response.status_code == 422
+    assert response.headers["access-control-allow-origin"] == FRONTEND_BASE_URL
+    preflight = client.options("/v2/shares", headers={"Origin": FRONTEND_BASE_URL, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == FRONTEND_BASE_URL

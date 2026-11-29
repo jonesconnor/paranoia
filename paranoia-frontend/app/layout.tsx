@@ -1,33 +1,16 @@
 import "./globals.css"
-import { Inter } from "next/font/google"
+import type { Metadata } from "next"
 import type React from "react"
-import { Toaster } from "@/components/ui/toaster"
 
-const inter = Inter({ subsets: ["latin"] })
-
-export const metadata = {
-  title: "ParaNoia - Secure Password Sharing",
-  description: "Share your secrets securely",
-  icons: [
-    {
-      rel: 'icon',
-      type: 'image/svg+xml',
-      url: '/maze.svg',
-    },
-  ],
+export const dynamic = "force-dynamic"
+export const metadata: Metadata = {
+  title: "ParaNoia — Passwords in transit",
+  description: "A simple, encrypted, one-time handoff for passwords. Create a link, share it privately, and reveal once.",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+  icons: [{ rel: "icon", type: "image/svg+xml", url: "/favicon.svg" }],
 }
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
-  return (
-    <html lang="en">
-      <body className={inter.className}>
-        {children}
-        <Toaster />
-      </body>
-    </html>
-  )
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return <html lang="en"><body>{children}</body></html>
 }

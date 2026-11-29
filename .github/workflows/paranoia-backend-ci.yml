@@ -1,56 +1,69 @@
-# This workflow will install Python dependencies, run tests and lint with a single version of Python
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
-
-name: ParaNoia Backend CI
+name: Password handoff checks
 
 on:
   push:
-    branches: [ "*" ]
   pull_request:
-    branches: [ "main" ]
 
 permissions:
   contents: read
 
 jobs:
-  lint:
+  verify:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.12"]
-
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: paranoia
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: paranoia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paranoia -d paranoia_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://paranoia:test-only@localhost:5432/paranoia_test
+      TEST_DATABASE_URL: postgresql+psycopg://paranoia:test-only@localhost:5432/paranoia_test
+      FRONTEND_BASE_URL: http://localhost:3000
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v3
-      with:
-        python-version: ${{ matrix.python-version }}
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install pylint
-        pip install -r paranoia-backend/requirements.txt
-    - name: Linter
-      run: |
-        pylint $(git ls-files '*.py')
-  
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.12"]
-
-    steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v3
-      with:
-        python-version: ${{ matrix.python-version }}
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install pytest
-        pip install -r paranoia-backend/requirements.txt
-    - name: Test
-      run: |
-        pytest
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: paranoia-frontend/package-lock.json
+      - run: 'python -m pip install --only-binary=:all: --require-hashes -r paranoia-backend/requirements.txt'
+      - name: PostgreSQL API and concurrency tests
+        working-directory: paranoia-backend
+        run: python -m pytest -q
+      - run: npm ci --ignore-scripts
+        working-directory: paranoia-frontend
+      - run: npm test
+        working-directory: paranoia-frontend
+      - name: Frontend UI and security tests
+        run: npm run test:ui
+        working-directory: paranoia-frontend
+      - name: Production build
+        run: npm run build
+        working-directory: paranoia-frontend
+      - run: npm run typecheck
+        working-directory: paranoia-frontend
+      - name: Start isolated API and verify Web Crypto round trip
+        run: |
+          cd paranoia-backend
+          python -m uvicorn app.main:app --port 8000 --no-access-log &
+          api_pid=$!
+          trap 'kill "$api_pid"' EXIT
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://localhost:8000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          cd ../paranoia-frontend
+          npm run test:integration

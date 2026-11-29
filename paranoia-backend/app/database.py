@@ -20,7 +20,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from .config import DATABASE_URL
 
-engine = create_engine(DATABASE_URL)
+# Accept existing deployment URLs while using the maintained psycopg 3 driver.
+database_url = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+if database_url.startswith("postgresql://"):
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+engine = create_engine(database_url, pool_pre_ping=True)
 SESSION_LOCAL = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
