@@ -29,13 +29,13 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
+app.add_middleware(SecurityMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_BASE_URL],
     allow_methods=["POST"],
     allow_headers=["Content-Type"],
 )
-app.add_middleware(SecurityMiddleware)
 
 
 class ShareInput(BaseModel):

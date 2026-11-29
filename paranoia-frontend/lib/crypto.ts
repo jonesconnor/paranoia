@@ -7,6 +7,10 @@ function encode(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
 }
 
+function encodeKey(bytes: Uint8Array): string {
+  return encode(bytes).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
+}
+
 function decode(value: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(value), (c) => c.charCodeAt(0))
 }
@@ -14,7 +18,7 @@ function decode(value: string): Uint8Array<ArrayBuffer> {
 export function validateKey(key: string): void {
   if (!/^[A-Za-z0-9_-]{43}$/.test(key)) throw new Error("This link is incomplete. Ask the sender for the full link, including the part after #.")
   const raw = decode(key.replace(/-/g, "+").replace(/_/g, "/") + "=")
-  if (raw.length !== 32 || encode(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") !== key) {
+  if (raw.length !== 32 || encodeKey(raw) !== key) {
     throw new Error("This link contains an invalid decryption key. Ask the sender for a new link.")
   }
 }
@@ -29,7 +33,7 @@ export async function encryptPassword(password: string): Promise<{ envelope: Env
   const raw = new Uint8Array(await crypto.subtle.exportKey("raw", key))
   return {
     envelope: { version: 2, iv: encode(iv), ciphertext: encode(new Uint8Array(ciphertext)) },
-    key: encode(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+    key: encodeKey(raw),
   }
 }
 

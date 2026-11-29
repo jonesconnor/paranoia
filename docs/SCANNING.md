@@ -4,14 +4,14 @@ The `Security scanning` workflow checks pull requests targeting `main`, pushes t
 
 ## Checkov: ready without an account
 
-`Checkov configuration scan` installs the pinned Checkov 3.4.11 CLI and scans Dockerfile and GitHub Actions configuration using local open-source policies. No Prisma Cloud or Bridgecrew account, API key, or paid subscription is used. Downloading platform policies is disabled. Scanner findings appear in the workflow log, and any failed check fails the job. There is no soft-fail, blanket suppression, or initial baseline to hide findings.
+`Checkov configuration scan` installs the pinned Checkov 3.4.11 CLI from a fully hashed wheel-only dependency lock and scans Dockerfile and GitHub Actions configuration using local open-source policies. No Prisma Cloud or Bridgecrew account, API key, or paid subscription is used. Downloading platform policies is disabled. Scanner findings appear in the workflow log, and any failed check fails the job. There is no soft-fail, blanket suppression, or initial baseline to hide findings.
 
 This is configuration scanning, not Prisma Cloud's full platform, cloud/runtime posture monitoring, or package/container CVE scanning. Dependencies and application code require their own checks; the Sonar job below covers supported static application-code analysis.
 
 To reproduce locally, in a separate virtual environment:
 
 ```sh
-python -m pip install checkov==3.4.11
+python -m pip install --only-binary :all: --require-hashes -r .github/requirements/checkov.txt
 checkov --directory . --config-file .checkov.yml
 ```
 
@@ -36,7 +36,7 @@ If organization opt-in or repository binding is missing, authentication fails ex
 3. Confirm `Checkov configuration scan` and `SonarQube analysis and quality gate` both complete. Read Checkov findings in Actions and Sonar findings in the linked Sonar project. The Sonar scanner waits up to five minutes for the quality gate and fails if the gate fails; uploading a report alone is not treated as a passing result.
 4. After both checks have appeared, configure a GitHub branch ruleset/protection for `main` to require these two checks before merging. A failed Action does not itself prevent someone merging without a repository rule. Require the existing application verification job as well if that is your policy.
 
-The scanner analyzes Python, TypeScript/JavaScript, CSS and workflow source supported by the service, excludes generated/dependency/public-asset directories, and classifies the test directories separately. No test coverage reports are generated/imported by this change. Sonar's chosen quality gate may flag insufficient coverage, bugs or maintainability issues as well as security findings. Review and fix those findings rather than weakening the gate just to turn it green. Marking security hotspots reviewed still requires a real review in Sonar's UI.
+The scanner analyzes Python, TypeScript/JavaScript, CSS and workflow source supported by the service, excludes generated/dependency/public-asset directories, and classifies the test directories separately. Before authenticating, the Sonar job runs backend tests with coverage.py and frontend security/UI tests with Vitest/V8. It requires both Cobertura XML and LCOV reports to exist, and the scanner imports them using the paths in `sonar-project.properties`. Generated coverage artifacts are not committed. Existing PostgreSQL integration checks remain in the application verification job; the coverage job uses isolated SQLite test databases. Sonar's chosen quality gate may flag insufficient coverage, bugs or maintainability issues as well as security findings. Review and fix those findings rather than weakening the gate just to turn it green. Marking security hotspots reviewed still requires a real review in Sonar's UI.
 
 ## Public-repository pull requests
 
@@ -51,3 +51,19 @@ The workflow uses `pull_request`, never `pull_request_target`, to avoid granting
 - [SonarQube Cloud connection/region parameters](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/analysis-parameters/parameters-not-settable-in-ui)
 - [Checkov documentation](https://www.checkov.io/)
 - [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
+
+## Dependency installation and coverage maintenance
+
+CI installs Python distributions with `--only-binary :all:` and `--require-hashes` to reject source-build scripts and unverified distributions. Application versions are maintained in `paranoia-backend/requirements.in`; scanner and coverage inputs live in `.github/requirements/*.in`. Their generated `.txt` locks contain resolved versions and distribution hashes. Regenerate with `uv pip compile --generate-hashes --only-binary :all: --python-version 3.12 --python-platform x86_64-unknown-linux-gnu INPUT.in -o OUTPUT.txt` and review dependency changes. The Docker image consumes the same hashed application lock. npm uses `npm ci --ignore-scripts` and the committed lockfile, so package lifecycle hooks are not run during installation.
+
+To reproduce coverage from the repository root after installing the application dependencies and `.github/requirements/coverage.txt` in a virtual environment:
+
+```sh
+PYTHONPATH=paranoia-backend paranoia-backend/.venv/bin/python -m coverage run --rcfile=paranoia-backend/.coveragerc -m pytest paranoia-backend/tests -q
+paranoia-backend/.venv/bin/python -m coverage xml --rcfile=paranoia-backend/.coveragerc
+cd paranoia-frontend
+npm ci --ignore-scripts
+npm run test:coverage
+```
+
+The reports include untouched legacy UI components as well as the new handoff code. Overall repository coverage can therefore be lower than coverage on the PR's new code; the Sonar quality gate evaluates the latter. Tests exercise actual encryption failure modes, API privacy/error handling, create/reveal/clear behavior, navigation races, browser security headers, and API concurrency/expiry. The 80% new-code coverage gate and A security-rating requirement are retained.

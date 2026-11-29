@@ -39,13 +39,16 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: paranoia-frontend/package-lock.json
-      - run: python -m pip install -r paranoia-backend/requirements.txt
+      - run: 'python -m pip install --only-binary=:all: --require-hashes -r paranoia-backend/requirements.txt'
       - name: PostgreSQL API and concurrency tests
         working-directory: paranoia-backend
         run: python -m pytest -q
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: paranoia-frontend
       - run: npm test
+        working-directory: paranoia-frontend
+      - name: Frontend UI and security tests
+        run: npm run test:ui
         working-directory: paranoia-frontend
       - name: Production build
         run: npm run build

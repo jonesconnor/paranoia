@@ -9,7 +9,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "test:integration": "node --experimental-strip-types --test tests/integration.mjs"
+    "test:integration": "node --experimental-strip-types --test tests/integration.mjs",
+    "test:coverage": "vitest run --coverage",
+    "test:ui": "vitest run"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.1.2",
@@ -25,13 +27,18 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
-    "@types/node": "^20",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "22.20.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "jsdom": "29.1.1",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "5.1.2"
   }
 }

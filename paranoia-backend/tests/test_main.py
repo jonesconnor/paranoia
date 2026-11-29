@@ -138,3 +138,23 @@ def test_cleanup_removes_expired_and_retired_data_but_keeps_active(client, sessi
     assert client.post(f"/v2/shares/{active}/consume").status_code == 200
     output = capsys.readouterr().out
     assert active not in output and expired not in output
+
+
+def test_health_endpoint_contract(client):
+    assert client.get("/").json() == {"status": "ok", "version": 2}
+
+
+def test_malformed_token_does_not_consume_an_active_handoff(client):
+    token = create(client)
+    assert client.post("/v2/shares/not-a-valid-token/consume").status_code == 404
+    assert client.post(f"/v2/shares/{token}/consume").status_code == 200
+
+
+def test_allowed_origin_receives_cors_headers_on_errors_and_preflight(client):
+    from app.config import FRONTEND_BASE_URL
+    response = client.post("/v2/shares", json={}, headers={"Origin": FRONTEND_BASE_URL})
+    assert response.status_code == 422
+    assert response.headers["access-control-allow-origin"] == FRONTEND_BASE_URL
+    preflight = client.options("/v2/shares", headers={"Origin": FRONTEND_BASE_URL, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == FRONTEND_BASE_URL

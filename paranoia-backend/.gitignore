@@ -174,3 +174,5 @@ cython_debug/
 paranoia.db
 *.db-shm
 *.db-wal
+
+coverage.xml
