@@ -38,53 +38,39 @@ jobs:
 
   sonar:
     name: SonarQube analysis and quality gate
-    # Fork and Dependabot pull requests cannot access repository secrets.
-    # Never use pull_request_target to run a token-bearing scan of PR code.
+    # Fork pull requests do not receive the required OIDC permission.
+    # Keep Dependabot excluded as well; trusted main pushes are still scanned.
+    # Never use pull_request_target to give untrusted PR code analysis access.
     if: >-
       github.actor != 'dependabot[bot]' &&
       (github.event_name != 'pull_request' ||
        github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - name: Check SonarQube configuration
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
-          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
-          SONAR_REGION: ${{ vars.SONAR_REGION }}
-        run: |
-          python3 - <<'PY'
-          import os
-          import re
-          import sys
-
-          required = ("SONAR_TOKEN", "SONAR_ORGANIZATION", "SONAR_PROJECT_KEY")
-          missing = [name for name in required if not os.environ.get(name)]
-          if missing:
-              print("::error::Missing SonarQube setup: " + ", ".join(missing) + ". Follow docs/SCANNING.md.")
-              sys.exit(1)
-          for name in ("SONAR_ORGANIZATION", "SONAR_PROJECT_KEY"):
-              if not re.fullmatch(r"[A-Za-z0-9_.:-]+", os.environ[name]):
-                  print(f"::error::Invalid {name}; copy the key from SonarQube Cloud.")
-                  sys.exit(1)
-          if os.environ.get("SONAR_REGION", "") not in ("", "us"):
-              print("::error::SONAR_REGION must be empty for EU or 'us' for US.")
-              sys.exit(1)
-          PY
       - name: Check out full history without persisted credentials
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Authenticate to SonarQube Cloud using GitHub OIDC
+        id: auth
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
+        with:
+          sonar-region: ${{ vars.SONAR_REGION || 'eu' }}
+          # Expose the short-lived credential only to the scan step.
+          export-env: false
       - name: Analyze source and wait for the quality gate
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_REGION: ${{ vars.SONAR_REGION }}
+          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
+          SONAR_REGION: ${{ steps.auth.outputs.sonar-region }}
         with:
           args: >-
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            -Dsonar.organization=${{ steps.auth.outputs.organization }}
+            -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300

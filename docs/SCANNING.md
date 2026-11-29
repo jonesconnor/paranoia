@@ -17,24 +17,17 @@ checkov --directory . --config-file .checkov.yml
 
 The initial scan found a missing Docker HEALTHCHECK and missing explicit workflow token permissions. Those are fixed. The Docker health check uses the existing health endpoint and respects the deployment's `PORT` setting. GitHub Actions dependencies are pinned to verified full commit SHAs, and checkout does not persist repository credentials. Review scanner/dependency versions periodically; pinned versions do not update automatically.
 
-## SonarQube Cloud: one-time account setup
+## SonarQube Cloud: secretless setup
 
-1. Sign in to [SonarQube Cloud](https://sonarcloud.io) with GitHub (or use [the US instance](https://sonarqube.us) if that is where you want the project). Connect only the repository access you need. Import `jonesconnor/paranoia` as a **public** project under a free eligible plan. Treat the two application directories as one analysis project; do not enable Sonar's separate-project monorepo setup.
-2. In the project's analysis setup, select **GitHub Actions**. Under **Administration → Analysis Method**, disable **Automatic Analysis** if it is enabled. CI-based and automatic analysis must not both run for the same project.
-3. Copy the **organization key** and **project key** from Sonar's setup/project information. These are identifiers, not secrets; organization display names are not necessarily organization keys.
-4. Generate an analysis token using Sonar's setup flow or account Security settings. Give it the narrowest available analysis permissions and a suitable expiration. Save it directly as the repository secret described below. Do not paste it into chat, commit it, or place it in an ordinary repository variable.
-5. Open [GitHub → Settings → Secrets and variables → Actions](https://github.com/jonesconnor/paranoia/settings/secrets/actions) and configure:
+This workflow uses GitHub OpenID Connect (OIDC), not a stored analysis secret. The Sonar authentication action exchanges the job's GitHub identity for an analysis credential scoped to the one project bound to this repository, valid for 30 minutes. Organization and project keys are discovered from that binding automatically. The credential is passed only to the scanner step; it is not exported to every later step. Only the Sonar job has `id-token: write`; Checkov and the other workflows remain read-only.
 
-| Kind | Name | Value |
-| --- | --- | --- |
-| Repository secret | `SONAR_TOKEN` | The Sonar analysis token |
-| Repository variable | `SONAR_ORGANIZATION` | Your Sonar organization key |
-| Repository variable | `SONAR_PROJECT_KEY` | Your Sonar project key |
-| Optional repository variable | `SONAR_REGION` | `us` for the US instance; omit or leave empty for EU |
+1. Sign in to [SonarQube Cloud](https://sonarcloud.io) with GitHub (or use [the US instance](https://sonarqube.us) or [the Australian instance](https://sonarqube.au) if that is where you want the project). Import `jonesconnor/paranoia` as a **public** project under a free eligible plan. Bind this GitHub repository to exactly one Sonar project covering both application directories; do not create separate Sonar projects for the frontend and backend.
+2. As a Sonar organization admin, open **Administration → Organization settings → Analysis → Analysis method** and enable **secretless analysis for GitHub Actions**. This enables the GitHub-identity-to-project exchange; the repository must be correctly bound through Sonar's GitHub integration.
+3. In the project's analysis setup, select **GitHub Actions** and the secretless option. Under the project's **Administration → Analysis Method**, disable **Automatic Analysis** if enabled. CI-based and automatic analysis must not both run for the same project. The organization's secretless authentication setting and the project's Automatic Analysis setting are separate controls.
+4. For an EU project, no GitHub secrets or repository variables are required. For a US or Australian project, open [GitHub → Settings → Secrets and variables → Actions → Variables](https://github.com/jonesconnor/paranoia/settings/variables/actions) and add `SONAR_REGION` with value `us` or `au` respectively. The workflow defaults to `eu` when this variable is absent. No `SONAR_HOST_URL` is needed.
+5. **Do not create a `SONAR_TOKEN` secret.** `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` variables from the older token-based instructions are no longer read. If you already created a long-lived token, remove its GitHub secret and revoke the token in Sonar after verifying the first successful OIDC-based analysis.
 
-The variables are on the **Variables** tab beside **Secrets**. No `SONAR_HOST_URL` is required for this modern Cloud scanner. There is no need to give the workflow a personal GitHub token; the Sonar/GitHub integration handles PR decoration.
-
-Until the required settings exist, the Sonar job deliberately fails with an actionable setup error. It does not silently skip analysis and report success. Token expiry, missing Execute Analysis permission, wrong region, or a project/organization mismatch will cause a real failure.
+If organization opt-in or repository binding is missing, authentication fails explicitly. There is no fallback to a long-lived token and no silent success without a scan. If the repository is accidentally bound to multiple Sonar projects, authentication fails rather than guessing; keep the single-project binding for this setup.
 
 ## First run and merge protection
 
@@ -47,13 +40,14 @@ The scanner analyzes Python, TypeScript/JavaScript, CSS and workflow source supp
 
 ## Public-repository pull requests
 
-Checkov runs without service secrets for all pull requests, including forks. Sonar analysis is intentionally skipped for fork pull requests and Dependabot-triggered runs because repository secrets are unavailable there. Those PRs are not covered by this Sonar job before merge; the subsequent trusted `main` push is scanned. A skipped job can satisfy GitHub required-check rules, so this is a deliberate coverage limitation, not identity verification of contributions. Review external changes accordingly.
+Checkov runs without service secrets for all pull requests, including forks. Sonar analysis is intentionally skipped for fork pull requests because GitHub does not grant the required OIDC permission there. Dependabot-triggered runs are also skipped as a conservative policy. Those PRs are not covered by this Sonar job before merge; the subsequent trusted `main` push is scanned. A skipped job can satisfy GitHub required-check rules, so this is a deliberate coverage limitation, not identity verification of contributions. Review external changes accordingly.
 
-The workflow uses `pull_request`, never `pull_request_target`, to avoid granting a token-bearing workflow elevated access to untrusted PR code. Adding fork Sonar coverage later needs a separately reviewed design. Sonar receives the analyzed repository source and findings; no real passwords, user-submitted handoffs, or production database contents are involved in CI.
+The workflow uses `pull_request`, never `pull_request_target`, to avoid granting untrusted PR code elevated analysis access. Adding fork Sonar coverage later needs a separately reviewed design. Sonar receives the analyzed repository source and findings; no real passwords, user-submitted handoffs, or production database contents are involved in CI.
 
 ## References
 
 - [SonarQube Cloud GitHub Actions setup](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/ci-based-analysis/github-actions-for-sonarcloud)
+- [SonarQube Cloud secretless GitHub setup](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/ci-based-analysis/github-actions-for-sonarcloud/secretless-github)
 - [SonarQube Cloud connection/region parameters](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/analysis-parameters/parameters-not-settable-in-ui)
 - [Checkov documentation](https://www.checkov.io/)
 - [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
