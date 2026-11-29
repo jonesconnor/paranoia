@@ -35,7 +35,7 @@ jobs:
 
           for attempt in $(seq 1 15); do
             if curl -fsS http://localhost:8000/ > /tmp/response.json; then
-              if grep -q '"message"[[:space:]]*:[[:space:]]*"Hello World"' /tmp/response.json; then
+              if grep -q '"status"[[:space:]]*:[[:space:]]*"ok"' /tmp/response.json; then
                 exit 0
               fi
               echo "Unexpected response payload" >&2

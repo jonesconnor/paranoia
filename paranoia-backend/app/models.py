@@ -24,5 +24,15 @@ class Secret(Base):
     id = Column(Integer, primary_key=True, index=True)
     secret = Column(Text, nullable=False)
     uuid = Column(String, unique=True, index=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     remaining_accesses = Column(Integer, default=1)
+
+
+class PasswordShare(Base):
+    """Version 2 envelope. Only a hash of the retrieval token is stored."""
+    __tablename__ = "password_shares_v2"
+
+    token_hash = Column(String(64), primary_key=True)
+    iv = Column(String(16), nullable=False)
+    ciphertext = Column(Text, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
