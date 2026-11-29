@@ -6,7 +6,7 @@ The `Security scanning` workflow checks pull requests targeting `main`, pushes t
 
 `Checkov configuration scan` installs the pinned Checkov 3.4.11 CLI from a fully hashed wheel-only dependency lock and scans Dockerfile and GitHub Actions configuration using local open-source policies. No Prisma Cloud or Bridgecrew account, API key, or paid subscription is used. Downloading platform policies is disabled. Scanner findings appear in the workflow log, and any failed check fails the job. There is no soft-fail, blanket suppression, or initial baseline to hide findings.
 
-This is configuration scanning, not Prisma Cloud's full platform, cloud/runtime posture monitoring, or package/container CVE scanning. Dependencies and application code require their own checks; the Sonar job below covers supported static application-code analysis.
+This Checkov job is configuration scanning. A separate Grype job below scans built backend image packages for known vulnerabilities, and Sonar covers supported static application-code analysis. These checks do not provide Prisma Cloud's full platform or cloud/runtime posture monitoring.
 
 To reproduce locally, in a separate virtual environment:
 
@@ -16,6 +16,31 @@ checkov --directory . --config-file .checkov.yml
 ```
 
 The initial scan found a missing Docker HEALTHCHECK and missing explicit workflow token permissions. Those are fixed. The Docker health check uses the existing health endpoint and respects the deployment's `PORT` setting. GitHub Actions dependencies are pinned to verified full commit SHAs, and checkout does not persist repository credentials. Review scanner/dependency versions periodically; pinned versions do not update automatically.
+
+## Built backend container vulnerability scan
+
+The existing `Backend Docker Build` workflow now builds the Linux AMD64 image from `paranoia-backend/Dockerfile` with `--pull`, then scans that local image with the free, open-source Grype scanner through a commit-pinned Anchore action. This inspects the packaged Debian OS and installed Python dependencies for known vulnerabilities, rather than just inspecting Dockerfile instructions. No Anchore account, Prisma subscription, registry upload, or third-party API secret is required.
+
+- Runs on backend/workflow changes in PRs targeting `main` and pushes to `main`, plus every Monday at 06:43 UTC and manually once the workflow is on the default branch.
+- Fails the existing `build-and-smoke-test` check for **high or critical** findings, including unfixed findings. Other severities remain visible in the report. Scanner errors also fail the job. No ignore list, baseline, VEX exception, or `only-fixed` filter has been added.
+- Uploads the SARIF findings to **GitHub → Security and quality → Code scanning**, under the `backend-container` category. The upload runs even when vulnerabilities fail the scan. The upload action uses the built-in `GITHUB_TOKEN`; only this job receives `security-events: write`. PR-triggered code-scanning uploads are supported even when the workflow token is otherwise read-only, as on fork/Dependabot PRs. `pull_request_target` is not used.
+- Retains the SARIF report and image inspection metadata in the Actions artifact `backend-container-scan` for seven days, including on a failed scan. A scanner failure before producing a report remains a failure and may leave only image metadata.
+- Runs the health smoke test only after the vulnerability scan and report steps succeed. Require `build-and-smoke-test` in branch protection to prevent merging a failing image.
+
+If SARIF upload is rejected because code scanning is disabled, enable the public repository's code scanning/security analysis settings and rerun the job. Reports in Actions are still useful, but a failed upload is not silently ignored. Lower-severity findings can be triaged from the report without changing the high/critical failure threshold.
+
+The scheduled job rebuilds the current base-image tag and checks current advisories. It does **not** monitor or update an already-running Railway deployment. CI scans the image it builds from the repository; Railway can rebuild a different image from the same Dockerfile, particularly when a mutable base-image tag has changed. Guaranteeing that Railway runs the exact scanned artifact would require publishing and deploying that image by digest, which is not configured here. This scan also does not cover the frontend's npm dependencies, active API attacks, or cloud/runtime posture.
+
+To reproduce locally after starting Docker/Colima and installing [Grype](https://oss.anchore.com/docs/installation/):
+
+```sh
+docker build --platform linux/amd64 --pull -t paranoia-backend ./paranoia-backend
+grype docker:paranoia-backend --fail-on high
+```
+
+The [initial local scan and its unresolved findings](CONTAINER_FINDINGS.md) are recorded separately. A red vulnerability gate on this image is an expected security result, not a scanner installation failure.
+
+The pinned scan action currently bundles Grype v0.122.1. Its binary version stays pinned with the action while vulnerability advisories are updated by Grype. Review scanner updates regularly.
 
 ## SonarQube Cloud: secretless setup
 
@@ -50,6 +75,8 @@ The workflow uses `pull_request`, never `pull_request_target`, to avoid granting
 - [SonarQube Cloud secretless GitHub setup](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/ci-based-analysis/github-actions-for-sonarcloud/secretless-github)
 - [SonarQube Cloud connection/region parameters](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/analysis-parameters/parameters-not-settable-in-ui)
 - [Checkov documentation](https://www.checkov.io/)
+- [Anchore container scan action](https://github.com/anchore/scan-action)
+- [GitHub SARIF upload permissions](https://docs.github.com/en/code-security/reference/code-scanning/troubleshoot-analysis-errors/resource-not-accessible)
 - [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
 
 ## Dependency installation and coverage maintenance

@@ -2,13 +2,19 @@ name: Backend Docker Build
 
 on:
   push:
+    branches: [main]
     paths:
       - 'paranoia-backend/**'
       - '.github/workflows/backend-docker.yml'
   pull_request:
+    branches: [main]
     paths:
       - 'paranoia-backend/**'
       - '.github/workflows/backend-docker.yml'
+  workflow_dispatch:
+  schedule:
+    # Rebuild and rescan even when code has not changed: advisories change too.
+    - cron: '43 6 * * 1'
 
 permissions:
   contents: read
@@ -16,6 +22,10 @@ permissions:
 jobs:
   build-and-smoke-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -26,7 +36,53 @@ jobs:
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Build backend image
-        run: docker build -t paranoia-backend ./paranoia-backend
+        id: build
+        run: |
+          docker build --platform linux/amd64 --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" -t paranoia-backend ./paranoia-backend
+          docker image inspect paranoia-backend > "$RUNNER_TEMP/backend-image.json"
+          image_id="$(docker image inspect --format '{{.Id}}' paranoia-backend)"
+          echo "image-id=$image_id" >> "$GITHUB_OUTPUT"
+
+      - name: Scan built image for known vulnerabilities
+        id: scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: docker:${{ steps.build.outputs.image-id }}
+          fail-build: true
+          severity-cutoff: high
+          # Unfixed high/critical vulnerabilities still fail the check.
+          only-fixed: false
+          output-format: sarif
+          output-file: ${{ runner.temp }}/backend-vulnerabilities.sarif
+
+      - name: Check whether the scanner produced a report
+        id: report
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          if test -s "$RUNNER_TEMP/backend-vulnerabilities.sarif"; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::The image scanner did not produce a SARIF report."
+            exit 1
+          fi
+
+      - name: Publish vulnerability findings to GitHub code scanning
+        if: ${{ !cancelled() && steps.report.outputs.present == 'true' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: ${{ runner.temp }}/backend-vulnerabilities.sarif
+          category: backend-container
+
+      - name: Retain the scan report and image identity
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-container-scan
+          path: |
+            ${{ runner.temp }}/backend-vulnerabilities.sarif
+            ${{ runner.temp }}/backend-image.json
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Run smoke test
         run: |

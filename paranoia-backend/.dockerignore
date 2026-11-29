@@ -4,6 +4,7 @@ __pycache__/
 .env
 .env.*
 venv/
+.venv/
 .virtualenv/
 .mypy_cache/
 .pytest_cache/
@@ -11,3 +12,6 @@ build/
 dist/
 .git
 .gitignore
+.coverage
+coverage.xml
+*.db
