@@ -1,0 +1,14 @@
+# Local open-source policies only: no Prisma/Bridgecrew account or API key.
+framework:
+  - dockerfile
+  - github_actions
+skip-download: true
+skip-path:
+  - '(^|/)node_modules/'
+  - '(^|/)\.venv/'
+  - '(^|/)\.next/'
+compact: true
+quiet: true
+output:
+  - cli
+# Findings fail the job. Do not add a blanket soft-fail or a generated baseline.

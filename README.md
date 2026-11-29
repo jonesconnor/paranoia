@@ -39,6 +39,8 @@ Open http://localhost:3000. The example backend environment file is a reference;
 
 ## Verification
 
+Security scanning is configured for Checkov and SonarQube Cloud. Checkov needs no account; Sonar requires one-time repository settings. See [scanning setup and activation](docs/SCANNING.md).
+
 From `paranoia-backend`:
 
 ```sh
