@@ -6,7 +6,12 @@ import pytest
 
 
 @pytest.mark.parametrize("port, expected", [(None, 8000), ("9123", 9123)])
-def test_container_startup(monkeypatch, port, expected):
+@pytest.mark.parametrize("host", [None, "0.0.0.0"])
+def test_container_startup(monkeypatch, port, expected, host):
+    if host is None:
+        monkeypatch.delenv("HOST", raising=False)
+    else:
+        monkeypatch.setenv("HOST", host)
     if port is None:
         monkeypatch.delenv("PORT", raising=False)
     else:
@@ -14,7 +19,7 @@ def test_container_startup(monkeypatch, port, expected):
     with patch("uvicorn.run") as run:
         runpy.run_module("app", run_name="__main__")
     run.assert_called_once_with(
-        "app.main:app", host="0.0.0.0", port=expected, access_log=False
+        "app.main:app", host=host or "127.0.0.1", port=expected, access_log=False
     )
 
 

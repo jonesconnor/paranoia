@@ -13,6 +13,7 @@ FROM cgr.dev/chainguard/python:latest@sha256:996acbcf4149df29073e8063aa0fe504f54
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
+    HOST=0.0.0.0 \
     PATH=/venv/bin:$PATH
 WORKDIR /app
 COPY --from=builder /venv /venv

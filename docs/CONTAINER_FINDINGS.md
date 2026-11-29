@@ -17,7 +17,7 @@ The final local AMD64 image, `paranoia-backend:remediated`, scanned with Grype v
 
 Counts represent package/advisory matches. The original 24 High advisory IDs no longer match the replacement image. This is a runtime/package replacement, not a scanner exclusion: no ignore list, VEX, baseline, severity adjustment, or unfixed-only filter is configured. Grype recognizes the replacement as Wolfi and scans its installed OS packages as well as the application wheels. Updated Alpine and Debian Bookworm candidates were also scanned and rejected because they retained High findings.
 
-All 30 backend/startup tests pass in the final image. The workflow additionally runs PostgreSQL/concurrency tests using the packaged Python and wheels and exercises the default command on a nondefault port. The local HTTP test verifies the server runs as nonroot without a shell or pip. No deployment has been performed by these changes.
+All 32 backend/startup tests pass in the final image. The workflow additionally runs PostgreSQL/concurrency tests using the packaged Python and wheels and exercises the default command on a nondefault port. The local HTTP test verifies the server runs as nonroot without a shell or pip. No deployment has been performed by these changes.
 
 ### Remaining findings
 
