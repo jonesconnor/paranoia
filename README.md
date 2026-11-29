@@ -17,7 +17,7 @@ The repository contains a Next.js frontend and a FastAPI API backed by PostgreSQ
 
 ## Run locally
 
-Requires Node.js 22.17+ and Python 3.12+. No new cloud service is required.
+Requires Node.js 22.17+ and Python 3.15. No new cloud service is required.
 
 API, from `paranoia-backend`:
 
@@ -39,7 +39,7 @@ Open http://localhost:3000. The example backend environment file is a reference;
 
 ## Verification
 
-Security scanning is configured for Checkov and SonarQube Cloud. Checkov needs no account; Sonar uses secretless GitHub OIDC after one-time account setup. See [scanning setup and activation](docs/SCANNING.md).
+Security scanning is configured for Checkov, SonarQube Cloud, and Grype scanning of the built backend container image. Checkov needs no account; Sonar uses secretless GitHub OIDC after one-time account setup. See [scanning setup and activation](docs/SCANNING.md).
 
 From `paranoia-backend`:
 
@@ -76,4 +76,4 @@ The v2 protocol deliberately retires the original CryptoJS/UUID format. **Existi
 5. Schedule `python -m app.cleanup` every minute in the API environment. It deletes expired v2 ciphertext **and all retired legacy rows**. Run it only after the upgrade is accepted; it is irreversible. Expired links already fail without this job, but physical retention depends on cleanup.
 6. Configure the operational controls in [SECURITY.md](docs/SECURITY.md), including centralized rate limiting and access-log redaction, before real credentials are allowed.
 
-The Docker image runs as an unprivileged user and disables Uvicorn access logs. It does not provision PostgreSQL or install a cleanup scheduler. No deployment is performed by editing this repository.
+The Docker image uses digest-pinned Chainguard Python 3.15.2 build/runtime images and runs as an unprivileged user without a shell or pip. Docker explicitly sets `HOST=0.0.0.0` for container networking; local `python -m app` defaults to loopback. The default command starts the API with Railway's `PORT` and disables Uvicorn access logs. Leave Railway's custom Start Command unset to use this command. For a separate cleanup container, override the Docker command arguments with `-m app.cleanup` (the image entrypoint is Python). The application directory is read-only to the runtime user; local SQLite container experiments should use `sqlite:////tmp/test.db`. Production uses PostgreSQL. Weekly Dependabot PRs propose base-image digest updates; review both stages' Python versions together. The image does not provision PostgreSQL or install a cleanup scheduler. No deployment is performed by editing this repository.
