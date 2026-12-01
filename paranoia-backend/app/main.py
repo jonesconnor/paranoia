@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from .config import FRONTEND_BASE_URL
+from .config import FRONTEND_ALLOWED_ORIGINS
 from .database import Base, engine, get_db
 from .models import PasswordShare
 from .security import SecurityMiddleware
@@ -32,7 +32,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SecurityMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[FRONTEND_BASE_URL],
+    allow_origins=FRONTEND_ALLOWED_ORIGINS,
     allow_methods=["POST"],
     allow_headers=["Content-Type"],
 )

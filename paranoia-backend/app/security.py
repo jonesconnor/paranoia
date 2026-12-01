@@ -1,7 +1,7 @@
 """Bounded bodies, origin checks, and private responses at the ASGI boundary."""
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
-from .config import FRONTEND_BASE_URL
+from .config import FRONTEND_ALLOWED_ORIGINS
 
 
 class SecurityMiddleware:
@@ -22,7 +22,7 @@ class SecurityMiddleware:
             await send(message)
 
         origin = Headers(scope=scope).get("origin")
-        if scope["method"] == "POST" and origin and origin != FRONTEND_BASE_URL:
+        if scope["method"] == "POST" and origin and origin not in FRONTEND_ALLOWED_ORIGINS:
             return await JSONResponse({"message": "Origin not allowed."}, status_code=403)(scope, receive, private_send)
 
         # Count actual bytes, including chunked requests without Content-Length.

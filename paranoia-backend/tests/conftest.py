@@ -5,6 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("DATABASE_URL", "sqlite://")
+os.environ["FRONTEND_ADDITIONAL_ORIGIN"] = "https://secondary.example.test"
 from app.database import Base, get_db
 from app.main import app
 from fastapi.testclient import TestClient
