@@ -25,7 +25,9 @@ export function proxy(request: NextRequest) {
   response.headers.set("Referrer-Policy", "no-referrer")
   response.headers.set("X-Content-Type-Options", "nosniff")
   response.headers.set("X-Frame-Options", "DENY")
-  response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")
+  const publicPage = ["/", "/faq"].includes(request.nextUrl.pathname)
+  const indexable = process.env.VERCEL_ENV === "production" && publicPage
+  response.headers.set("X-Robots-Tag", indexable ? "index, follow" : "noindex, nofollow, noarchive")
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
   return response
 }
