@@ -150,11 +150,17 @@ def test_malformed_token_does_not_consume_an_active_handoff(client):
     assert client.post(f"/v2/shares/{token}/consume").status_code == 200
 
 
-def test_allowed_origin_receives_cors_headers_on_errors_and_preflight(client):
+def test_allowed_origins_receive_cors_headers_on_errors_and_preflight(client):
     from app.config import FRONTEND_BASE_URL
-    response = client.post("/v2/shares", json={}, headers={"Origin": FRONTEND_BASE_URL})
-    assert response.status_code == 422
-    assert response.headers["access-control-allow-origin"] == FRONTEND_BASE_URL
-    preflight = client.options("/v2/shares", headers={"Origin": FRONTEND_BASE_URL, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
-    assert preflight.status_code == 200
-    assert preflight.headers["access-control-allow-origin"] == FRONTEND_BASE_URL
+
+    for origin in (FRONTEND_BASE_URL, "https://secondary.example.test"):
+        response = client.post("/v2/shares", json={}, headers={"Origin": origin})
+        assert response.status_code == 422
+        assert response.headers["access-control-allow-origin"] == origin
+        preflight = client.options("/v2/shares", headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        })
+        assert preflight.status_code == 200
+        assert preflight.headers["access-control-allow-origin"] == origin
