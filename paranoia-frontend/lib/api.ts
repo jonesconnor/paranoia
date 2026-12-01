@@ -14,7 +14,7 @@ export async function apiRequest(path: string, body?: unknown) {
     })
   } catch {
     // Never retry a consume automatically: its response may have been lost after deletion.
-    throw new Error("The service could not be reached. If you were revealing a password, the link may already have been consumed. Ask the sender for a new link.")
+    throw new Error("The service could not be reached. If you were revealing a secret, the link may already have been consumed. Ask the sender for a new link.")
   }
   if (!response.ok) {
     if (response.status === 404) throw new Error("This link has expired, was already opened, or is invalid. Ask the sender for a new link.")
