@@ -2,7 +2,7 @@
 
 ## Scope
 
-ParaNoia is a temporary password handoff tool for legacy workflows. It does not update a target system’s password, identify recipients, enforce an organization’s credential policy, or replace an enterprise password manager. It is appropriate to evaluate as a bridge when a human must relay a password. It is not currently ready to be approved as an enterprise credential service.
+paranoia is a temporary password handoff tool for legacy workflows. It does not update a target system’s password, identify recipients, enforce an organization’s credential policy, or replace an enterprise password manager. It is appropriate to evaluate as a bridge when a human must relay a password. It is not currently ready to be approved as an enterprise credential service.
 
 The simplest workflow stays: paste or generate a password, create a link with the shortest practical lifetime, privately send it to a verified recipient, and have them explicitly reveal it when ready. The receiving system’s password rules still apply to generated passwords.
 

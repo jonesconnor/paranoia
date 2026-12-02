@@ -1,4 +1,4 @@
-# ParaNoia frontend
+# paranoia frontend
 
 Next.js password handoff UI. See the [root README](../README.md) for API setup, protocol details, verification, and the coordinated v2 rollout.
 

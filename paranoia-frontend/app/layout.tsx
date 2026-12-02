@@ -4,7 +4,7 @@ import type React from "react"
 
 export const dynamic = "force-dynamic"
 export const metadata: Metadata = {
-  title: "ParaNoia — Secrets in transit",
+  title: "paranoia — Secrets in transit",
   description: "A simple, encrypted, one-time handoff for secrets. Create a link, share it privately, and reveal once.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",

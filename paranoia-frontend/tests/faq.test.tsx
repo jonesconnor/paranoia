@@ -13,7 +13,7 @@ beforeEach(() => {
 })
 
 async function start() {
-  fireEvent.click(screen.getByRole("button", { name: "Encrypt secret" }))
+  fireEvent.click(screen.getByRole("button", { name: "Encrypt example secret" }))
   await waitFor(() => expect(screen.getByRole("button", { name: "Reveal secret" })).toBeEnabled())
 }
 
@@ -23,7 +23,7 @@ it("renders searchable questions and clearly identifies the fictional demo", () 
   expect(screen.getByRole("heading", { name: "Can I share a private key, API key, or other sensitive text?" })).toBeInTheDocument()
   expect(screen.getByText(/4,096 UTF-8 bytes/)).toBeInTheDocument()
   expect(screen.getByRole("heading", { name: "How it works" })).toBeInTheDocument()
-  expect(screen.getByText("This is an example of how the tool works.")).toBeInTheDocument()
+  expect(screen.getByText("Try a sample secret. This demo runs entirely in your browser.")).toBeInTheDocument()
   expect(screen.queryByText("View the database record")).not.toBeInTheDocument()
   expect(screen.queryByText("View the example link")).not.toBeInTheDocument()
   expect(fetchRequest).not.toHaveBeenCalled()
@@ -74,7 +74,7 @@ it("demonstrates expiry blocking retrieval before cleanup deletes the row", asyn
 it("reports missing browser crypto without sending the sample anywhere", async () => {
   vi.stubGlobal("crypto", {})
   render(<SecretDemo />)
-  fireEvent.click(screen.getByRole("button", { name: "Encrypt secret" }))
+  fireEvent.click(screen.getByRole("button", { name: "Encrypt example secret" }))
   expect(await screen.findByRole("alert")).toHaveTextContent("needs browser encryption")
   expect(screen.queryByTestId("demo-row")).not.toBeInTheDocument()
   expect(fetchRequest).not.toHaveBeenCalled()
