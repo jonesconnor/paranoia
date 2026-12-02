@@ -1,4 +1,4 @@
-"""Configuration settings for the ParaNoia application backend."""
+"""Configuration settings for the paranoia application backend."""
 
 import os
 

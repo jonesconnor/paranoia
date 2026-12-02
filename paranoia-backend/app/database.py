@@ -1,5 +1,5 @@
 """
-Database configuration and utility functions for the ParaNoia application backend.
+Database configuration and utility functions for the paranoia application backend.
 
 This module sets up the SQLAlchemy engine, session, and base class for the ORM models.
 It also provides a dependency function for obtaining a database session in FastAPI routes.

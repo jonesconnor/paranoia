@@ -1,8 +1,8 @@
 # pylint: disable=too-few-public-methods
 """
-Database models for the ParaNoia application backend.
+Database models for the paranoia application backend.
 
-This module defines the SQLAlchemy ORM models for the ParaNoia application.
+This module defines the SQLAlchemy ORM models for the paranoia application.
 """
 from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, Text, DateTime

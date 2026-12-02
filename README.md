@@ -1,4 +1,4 @@
-# ParaNoia
+# paranoia
 
 A focused password handoff tool: encrypt in the sender’s browser, send a short-lived link, and let the recipient deliberately reveal it once. This is a transit tool, not a password manager.
 

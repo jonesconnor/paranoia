@@ -17,7 +17,7 @@ export async function apiRequest(path: string, body?: unknown) {
     throw new Error("The service could not be reached. If you were revealing a secret, the link may already have been consumed. Ask the sender for a new link.")
   }
   if (!response.ok) {
-    if (response.status === 404) throw new Error("This link has expired, was already opened, or is invalid. Ask the sender for a new link.")
+    if (response.status === 404) throw new Error("This link has expired, has already been used for a reveal, or is invalid. Ask the sender for a new link.")
     if (response.status === 429) throw new Error("Too many requests. Please wait before trying again.")
     throw new Error("The sharing service could not complete this request. Please contact the administrator.")
   }

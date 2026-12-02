@@ -1,5 +1,5 @@
 """
-Utility functions for testing the ParaNoia application backend.
+Utility functions for testing the paranoia application backend.
 
 This module provides helper functions for setting up and interacting with the test database,
 making API calls, creating test data, and asserting expected outcomes in tests.
