@@ -1,5 +1,5 @@
 # Both stages use the same Python 3.15.2 release. Dependabot reviews digest updates.
-FROM cgr.dev/chainguard/python:latest-dev@sha256:1689a3c901b8161dc118eca7fce9c0705fdd92c7b2ee373a27d229fcabe79fee AS builder
+FROM cgr.dev/chainguard/python:latest-dev@sha256:b00f13b4fa2adacf63ae845c9189b0d124577fb3e00fc90cbe0190bb6bd9f5c3 AS builder
 
 USER root
 ENV PIP_NO_CACHE_DIR=1
@@ -9,7 +9,7 @@ RUN python -m venv /venv \
     && /venv/bin/pip install --only-binary=:all: --require-hashes -r requirements.txt \
     && /venv/bin/pip uninstall --yes pip
 
-FROM cgr.dev/chainguard/python:latest@sha256:996acbcf4149df29073e8063aa0fe504f548eb019c37b80828d1465f9dfdbb54
+FROM cgr.dev/chainguard/python:latest@sha256:a60f60d6c19d4a9244ad739fbab8927df8f885a7779bfb160f842d7970a7a334
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
