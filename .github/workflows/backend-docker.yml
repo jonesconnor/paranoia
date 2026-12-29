@@ -40,12 +40,12 @@ jobs:
       security-events: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Build backend image
         id: build
@@ -87,7 +87,7 @@ jobs:
 
       - name: Retain the scan report and image identity
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: backend-container-scan
           path: |
@@ -95,6 +95,15 @@ jobs:
             ${{ runner.temp }}/backend-image.json
           retention-days: 7
           if-no-files-found: error
+
+      - name: Verify the minimal Python runtime
+        run: |
+          docker run --rm paranoia-backend -c '
+          import bz2, ctypes, decimal, lzma, ssl, zlib
+          from importlib.util import find_spec
+          assert find_spec("_sqlite3") is None
+          assert ssl.create_default_context().get_ca_certs()
+          '
 
       - name: Test packaged backend against PostgreSQL
         run: |
@@ -107,7 +116,9 @@ jobs:
       - name: Run smoke test
         run: |
           set -euo pipefail
-          container_id=$(docker run -d -e DATABASE_URL=sqlite:////tmp/test.db -e PORT=9123 -p 8000:9123 paranoia-backend)
+          container_id=$(docker run -d --network host \
+            -e DATABASE_URL=postgresql+psycopg://paranoia:test-only@localhost:5432/paranoia_test \
+            -e PORT=9123 paranoia-backend)
           cleanup() {
             docker logs "$container_id" || true
             docker stop "$container_id" || true
@@ -115,7 +126,7 @@ jobs:
           trap cleanup EXIT
 
           for attempt in $(seq 1 15); do
-            if curl -fsS http://localhost:8000/ > /tmp/response.json; then
+            if curl -fsS http://localhost:9123/ > /tmp/response.json; then
               if grep -q '"status"[[:space:]]*:[[:space:]]*"ok"' /tmp/response.json; then
                 exit 0
               fi
